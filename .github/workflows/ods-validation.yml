@@ -4,6 +4,13 @@ on:
   pull_request:
     paths:
       - 'AGENTS.md'
+      - 'CLAUDE.md'
+      - 'GEMINI.md'
+      - 'CODEX.md'
+      - '.github/copilot-instructions.md'
+      - 'skills/**'
+      - 'schemas/**'
+      - 'requirements-validation.txt'
       - 'README.md'
       - 'CHANGELOG.md'
       - 'package.json'
@@ -14,6 +21,10 @@ on:
       - '.github/workflows/**'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -21,11 +32,16 @@ jobs:
   validate:
     name: ODS validation
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: requirements-validation.txt
+      - name: Install validation dependencies
+        run: python -m pip install -r requirements-validation.txt
       - name: 配置与 README
         run: |
           python scripts/ods.py validate-config --config onlytools.config.json
@@ -37,5 +53,7 @@ jobs:
           python scripts/ods.py validate-changelog --structure-only
       - name: 校验器自测（正反例回归）
         run: |
-          python scripts/test_ods.py
+          python -m unittest discover -s scripts -p 'test_ods.py' -v
+          python -m unittest discover -s scripts -p 'test_ods_standard.py' -v
+          python -m unittest discover -s scripts -p 'test_product_version.py' -v
           python scripts/test_finalize_release.py
